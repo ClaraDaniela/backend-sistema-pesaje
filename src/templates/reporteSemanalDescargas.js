@@ -37,7 +37,7 @@ function agruparTotalesPorMaterial(pesadas) {
   return Array.from(mapa.values()).sort((a, b) => b.cantidad_pesadas - a.cantidad_pesadas);
 }
 
-function tablaTotalesPorMaterial(totales) {
+function tablaTotalesPorMaterial(totales, textoVacio = "Sin pesadas registradas") {
   const filas = totales
     .map(
       (t) => `
@@ -59,7 +59,7 @@ function tablaTotalesPorMaterial(totales) {
         </tr>
       </thead>
       <tbody>
-        ${filas || '<tr><td colspan="3" style="padding:10px;text-align:center;border:1px solid #ddd;">Sin pesadas registradas</td></tr>'}
+        ${filas || `<tr><td colspan="3" style="padding:10px;text-align:center;border:1px solid #ddd;">${textoVacio}</td></tr>`}
       </tbody>
     </table>`;
 }
@@ -76,10 +76,80 @@ function materialesDescargaTexto(materiales) {
     .join(", ");
 }
 
+// =====================================================================
+// EGRESOS (usado por el reporte diario y el semanal)
+// =====================================================================
+
+function filtrarEgresos(pesadas) {
+  return (pesadas || []).filter((p) => !p.eliminado && p.tipo_movimiento === "EGRESO");
+}
+
+// Cantidad + kg totales y desglose por material de egreso.
+function seccionResumenEgresos(pesadas, textoVacio = "Sin egresos registrados") {
+  const egresos = filtrarEgresos(pesadas);
+  const totalKg = egresos.reduce((acc, p) => acc + Number(p.peso_neto_kg || 0), 0);
+
+  return `
+    <h3>Resumen de egresos</h3>
+    <p style="margin-top:0;color:#555;">
+      <strong>${egresos.length}</strong> pesadas —
+      <strong>${formatearKg(totalKg)} kg</strong>
+    </p>
+    ${tablaTotalesPorMaterial(agruparTotalesPorMaterial(egresos), textoVacio)}`;
+}
+
+// Detalle pesada por pesada de los egresos (se usa en el reporte diario).
+function tablaDetalleEgresos(pesadas) {
+  const egresos = filtrarEgresos(pesadas);
+  if (!egresos.length) return "";
+
+  const td = "padding:6px 10px;border:1px solid #ddd;";
+  const th = `${td}background:#f4f4f4;`;
+
+  const filas = egresos
+    .map(
+      (p) => `
+      <tr>
+        <td style="${td}">${p.id}</td>
+        <td style="${td}">${formatearFechaHora(p.fecha)}</td>
+        <td style="${td}">${p.empresa || "-"}</td>
+        <td style="${td}">${p.material || "-"}</td>
+        <td style="${td}">${p.patente || "-"}</td>
+        <td style="${td}">${[p.personal_nombre, p.personal_apellido].filter(Boolean).join(" ")}</td>
+        <td style="${td}text-align:right;">${formatearKg(p.peso_neto_kg)} kg</td>
+        <td style="${td}">${p.comentarios || p.observacion || "-"}</td>
+      </tr>`
+    )
+    .join("");
+
+  return `
+    <h3>Detalle de egresos</h3>
+    <table style="border-collapse:collapse;width:100%;font-size:13px;margin-bottom:24px;">
+      <thead>
+        <tr>
+          <th style="${th}text-align:left;">ID</th>
+          <th style="${th}text-align:left;">Fecha/hora</th>
+          <th style="${th}text-align:left;">Empresa</th>
+          <th style="${th}text-align:left;">Material</th>
+          <th style="${th}text-align:left;">Patente</th>
+          <th style="${th}text-align:left;">Personal</th>
+          <th style="${th}text-align:right;">Peso neto</th>
+          <th style="${th}text-align:left;">Observación</th>
+        </tr>
+      </thead>
+      <tbody>${filas}</tbody>
+    </table>`;
+}
+
+// =====================================================================
+// REPORTE DIARIO DE DESCARGAS (+ egresos)
+// =====================================================================
+
 /**
  * Reporte de pesadas que tienen una descarga asociada (siempre INGRESO,
  * ya que las descargas solo se cargan sobre ingresos). Excluye pesadas
  * eliminadas y pesadas sin descarga registrada.
+ * Al final incluye el resumen y el detalle de los EGRESOS del período.
  */
 export function construirReporteDescargasHtml(digest) {
   const { fecha, pesadas } = digest;
@@ -96,6 +166,9 @@ export function construirReporteDescargasHtml(digest) {
   const totalKg = pesadasConDescarga.reduce((acc, p) => acc + Number(p.peso_neto_kg || 0), 0);
 
   const totalesPorMaterial = agruparTotalesPorMaterial(pesadasConDescarga);
+
+  const egresos = filtrarEgresos(pesadas);
+  const totalEgresosKg = egresos.reduce((acc, p) => acc + Number(p.peso_neto_kg || 0), 0);
 
   const filasPesadas = pesadasConDescarga
     .map(
@@ -125,6 +198,11 @@ export function construirReporteDescargasHtml(digest) {
         <div style="font-size:22px;font-weight:bold;">${formatearKg(totalKg)} kg</div>
         <div style="font-size:13px;color:#555;">${cantidadPesadas} pesadas</div>
       </div>
+      <div style="border:1px solid #ddd;border-radius:6px;padding:12px 20px;">
+        <div style="font-size:13px;color:#777;">Total egresos</div>
+        <div style="font-size:22px;font-weight:bold;">${formatearKg(totalEgresosKg)} kg</div>
+        <div style="font-size:13px;color:#555;">${egresos.length} pesadas</div>
+      </div>
     </div>
 
     <h3>Totales por material (ingreso)</h3>
@@ -150,12 +228,15 @@ export function construirReporteDescargasHtml(digest) {
       </tbody>
     </table>
 
+    ${seccionResumenEgresos(pesadas)}
+    ${tablaDetalleEgresos(pesadas)}
+
     <p style="color:#999;font-size:12px;margin-top:24px;">Correo generado automáticamente por el sistema de pesaje.</p>
   </div>`;
 }
 
 // =====================================================================
-// REPORTE SEMANAL
+// REPORTE SEMANAL (+ egresos)
 // =====================================================================
 
 // Ordenado por CANTIDAD de pesadas que aportaron a cada material,
@@ -389,7 +470,7 @@ function tablaPorCamionYMaterial(porCamion) {
 }
 
 /**
- * Reporte semanal de pesadas de INGRESO. Bloques:
+ * Reporte semanal de pesadas. Bloques:
  *  1) Total de la semana por material ya clasificado, ordenado por
  *     cantidad de pesadas.
  *  2) Vehículos utilizados por día: cuántos camiones distintos de cada
@@ -398,10 +479,11 @@ function tablaPorCamionYMaterial(porCamion) {
  *     de la semana), ordenado por cantidad de pesadas dentro de cada
  *     vehículo.
  *  4) Pesadas de ingreso sin descarga asociada, ordenado por cantidad.
+ *  5) Resumen de EGRESOS de la semana (total y por material).
  *
  * `digest` debe traer { fechaInicio, fechaFin, pesadas }, con `pesadas`
- * filtrado al rango de la semana, incluyendo `tipo_vehiculo` y `patente`
- * por pesada.
+ * filtrado al rango de la semana (INGRESO y EGRESO), incluyendo
+ * `tipo_vehiculo` y `patente` por pesada.
  */
 export function construirReporteSemanalHtml(digest) {
   const { fechaInicio, fechaFin, pesadas } = digest;
@@ -418,9 +500,12 @@ export function construirReporteSemanalHtml(digest) {
     (p) => !Array.isArray(p.materiales_descarga) || p.materiales_descarga.length === 0
   );
 
+  const pesadasEgreso = filtrarEgresos(pesadas);
+
   const totalIngresadoKg = pesadasIngreso.reduce((acc, p) => acc + Number(p.peso_neto_kg || 0), 0);
   const totalConDescargaKg = pesadasConDescarga.reduce((acc, p) => acc + Number(p.peso_neto_kg || 0), 0);
   const totalSinDescargaKg = pesadasSinDescarga.reduce((acc, p) => acc + Number(p.peso_neto_kg || 0), 0);
+  const totalEgresadoKg = pesadasEgreso.reduce((acc, p) => acc + Number(p.peso_neto_kg || 0), 0);
 
   const totalesPorMaterialFinal = agruparPorMaterialFinal(pesadasConDescarga);
   const porCamionYMaterial = agruparPorCamionYMaterial(pesadasConDescarga);
@@ -448,6 +533,11 @@ export function construirReporteSemanalHtml(digest) {
         <div style="font-size:22px;font-weight:bold;">${formatearKg(totalSinDescargaKg)} kg</div>
         <div style="font-size:13px;color:#555;">${pesadasSinDescarga.length} pesadas</div>
       </div>
+      <div style="border:1px solid #ddd;border-radius:6px;padding:12px 20px;">
+        <div style="font-size:13px;color:#777;">Total egresado (semana)</div>
+        <div style="font-size:22px;font-weight:bold;">${formatearKg(totalEgresadoKg)} kg</div>
+        <div style="font-size:13px;color:#555;">${pesadasEgreso.length} pesadas</div>
+      </div>
     </div>
 
     <h3>Total de la semana por material clasificado</h3>
@@ -461,6 +551,8 @@ export function construirReporteSemanalHtml(digest) {
 
     <h3>Pesadas de ingreso sin descarga asociada</h3>
     ${tablaTotalesPorMaterial(totalesPendientesPorMaterial)}
+
+    ${seccionResumenEgresos(pesadas, "Sin egresos registrados en la semana")}
 
     <p style="color:#999;font-size:12px;margin-top:24px;">Correo generado automáticamente por el sistema de pesaje.</p>
   </div>`;

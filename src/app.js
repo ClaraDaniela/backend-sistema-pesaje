@@ -71,8 +71,8 @@ app.use(errorHandler);
 export function startServer(port = PORT) {
   iniciarJobDigestDiario();
   iniciarJobReporteDescargasSemanal();
-  iniciarReporteUbicaciones();
   iniciarReporteMensualMateriales();
+  iniciarReporteUbicaciones(); 
   const server = app.listen(port, () => {
     logInfo(`API en http://localhost:${port} [${process.env.NODE_ENV || "production"}]`, {
       port,

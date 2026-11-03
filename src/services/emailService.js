@@ -17,6 +17,7 @@ export async function enviarCorreo({
   bcc,
   subject,
   html,
+  attachments = [],
 }) {
   return transporter.sendMail({
     from: process.env.SMTP_FROM || process.env.SMTP_USER,
@@ -25,5 +26,6 @@ export async function enviarCorreo({
     bcc,
     subject,
     html,
+    attachments,
   });
 }

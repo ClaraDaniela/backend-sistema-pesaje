@@ -32,7 +32,9 @@
     "nodemailer": "^9.0.4",
     "pdfkit": "^0.18.0",
     "sequelize": "^6.37.8",
-    "serialport": "^13.0.0"
+    "serialport": "^13.0.0",
+    "sharp": "^0.35.5",
+    "staticmaps": "^1.13.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.11"

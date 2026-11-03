@@ -25,6 +25,11 @@ const fallo = (res, etiqueta, error) => {
 
 const distPlanta = (l) => distanciaM(Number(l.lat), Number(l.lng), planta.lat, planta.lng);
 const diff = (a, b) => Math.abs(new Date(a).getTime() - b);
+const aPesoONull = (v) => {
+  if (v === undefined || v === null || String(v).trim() === '') return null;
+  const n = Number(String(v).replace(',', '.'));
+  return Number.isFinite(n) && n >= 0 ? n : NaN;
+};
 
 // ---------- Trackers ----------
 export const getTrackers = async (_req, res) => {
@@ -35,11 +40,16 @@ export const getTrackers = async (_req, res) => {
 
 export const createTracker = async (req, res) => {
   try {
-    const { codigo, patente } = req.body;
+    const { codigo, patente, tipoCaja, pesoCaja } = req.body;
+    const peso = aPesoONull(pesoCaja);
+    if (Number.isNaN(peso)) return res.status(400).json({ error: "El peso no es válido" });
+
     const t = await Tracker.create({
       codigo: codigo.trim(),
       patente: patente ? patente.trim().toUpperCase() : null,
       cajaDesde: patente ? new Date() : null,
+      tipoCaja: tipoCaja ? String(tipoCaja).trim() : null,
+      pesoCaja: peso,
     });
     res.status(201).json(t);
   } catch (e) {
@@ -54,15 +64,23 @@ export const updateTracker = async (req, res) => {
   try {
     const t = await Tracker.findByPk(req.params.id);
     if (!t) return res.status(404).json({ error: "No existe" });
-    const { patente, activo } = req.body;
+    const { patente, activo, tipoCaja, pesoCaja } = req.body;
+
     if (patente !== undefined) {
       const nueva = patente ? patente.trim().toUpperCase() : null;
       if (nueva !== t.patente) {
         t.patente = nueva;
-        t.cajaDesde = new Date(); // el contador de días quieto arranca de nuevo
+        t.cajaDesde = nueva ? new Date() : null; // el contador de días quieto arranca de nuevo
       }
     }
+    if (tipoCaja !== undefined) t.tipoCaja = tipoCaja ? String(tipoCaja).trim() : null;
+    if (pesoCaja !== undefined) {
+      const peso = aPesoONull(pesoCaja);
+      if (Number.isNaN(peso)) return res.status(400).json({ error: "El peso no es válido" });
+      t.pesoCaja = peso;
+    }
     if (activo !== undefined) t.activo = !!activo;
+
     await t.save();
     res.json(t);
   } catch (e) { fallo(res, "updateTracker", e); }

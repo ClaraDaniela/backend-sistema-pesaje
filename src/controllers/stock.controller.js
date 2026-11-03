@@ -41,7 +41,6 @@ const buildFiltrosStock = (query, { alias = "p", materialAlias = "mg", materialC
 
 export const getStockMaterialesGenerales = async (req, res) => {
     try {
-
         const { whereSql, replacements } = buildFiltrosStock(req.query, {
             alias: "p",
             materialAlias: "mg",
@@ -114,7 +113,6 @@ export const getStockMaterialesGenerales = async (req, res) => {
     }
 };
 
-
 export const getStockMaterialesDescarga = async (req, res) => {
     try {
         const { whereSql, replacements } = buildFiltrosStock(req.query, {
@@ -133,16 +131,16 @@ export const getStockMaterialesDescarga = async (req, res) => {
           COALESCE(fm.nombre, '')      AS forma,
           em.nombre                    AS estado,
 
-                COALESCE(SUM(
-                    (
-                        p.peso_bruto_kg -
-                        CASE
-                            WHEN p.tara_real_kg IS NOT NULL
-                                THEN p.tara_real_kg
-                            ELSE v.tara_kg + COALESCE(c.tara_kg, 0)
-                        END
-                    ) * (ddm.porcentaje / 100)
-                ), 0) AS stock_total
+          COALESCE(SUM(
+              (
+                  p.peso_bruto_kg -
+                  CASE
+                      WHEN p.tara_real_kg IS NOT NULL
+                          THEN p.tara_real_kg
+                      ELSE v.tara_kg + COALESCE(c.tara_kg, 0)
+                  END
+              ) * (ddm.porcentaje / 100)
+          ), 0) AS stock_total
 
       FROM materiales m
 
@@ -182,7 +180,7 @@ export const getStockMaterialesDescarga = async (req, res) => {
           fm.nombre,
           em.nombre
 
-    HAVING stock_total <> 0
+      HAVING stock_total <> 0
 
       ORDER BY
           tm.nombre ASC,
@@ -204,7 +202,6 @@ export const getStockMaterialesDescarga = async (req, res) => {
 
 export const getTotalesKpi = async (req, res) => {
     try {
-
         const { whereSql, replacements } = buildFiltrosStock(req.query, {
             alias: "p",
             materialAlias: "p",
@@ -251,7 +248,6 @@ export const getTotalesKpi = async (req, res) => {
 
 export const getClasificacionIngreso = async (req, res) => {
     try {
-
         const { whereSql, replacements } = buildFiltrosStock(req.query, {
             alias: "p",
             materialAlias: "p",
@@ -317,7 +313,7 @@ export const getClasificacionIngreso = async (req, res) => {
                 SUM(${netoExpr} * (ddm.porcentaje / 100)) AS total_kg,
                 ROUND(
                     SUM(${netoExpr} * (ddm.porcentaje / 100))
-                    / SUM(SUM(${netoExpr} * (ddm.porcentaje / 100))) OVER ()
+                    / NULLIF(SUM(SUM(${netoExpr} * (ddm.porcentaje / 100))) OVER (), 0)
                     * 100, 1
                 ) AS porcentaje
             FROM pesadas p
@@ -348,6 +344,7 @@ export const getClasificacionIngreso = async (req, res) => {
             `
             SELECT
                 mg.nombre AS categoria,
+                COALESCE(ing.total_ingreso, 0) AS total_kg,
                 COALESCE(ing.total_ingreso, 0) AS total_ingreso,
                 COALESCE(cla.total_clasificado, 0) AS total_clasificado
             FROM materiales_generales mg
@@ -418,9 +415,9 @@ export const getClasificacionIngreso = async (req, res) => {
         );
 
         res.json({
-            total_ingreso: totales.total_ingreso,
-            total_clasificado: totales.total_clasificado,
-            diferencia: totales.diferencia,
+            total_ingreso: totales ? totales.total_ingreso : 0,
+            total_clasificado: totales ? totales.total_clasificado : 0,
+            diferencia: totales ? totales.diferencia : 0,
             por_tipo_material: porTipoMaterial,
             por_categoria_ingreso: porCategoriaIngreso,
             por_categoria_egreso: porCategoriaEgreso,
