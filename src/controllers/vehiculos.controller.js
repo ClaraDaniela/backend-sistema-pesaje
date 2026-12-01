@@ -4,9 +4,27 @@ import { sequelize } from "../config/db.js";
 const models = initModels(sequelize);
 const { vehiculos } = models;
 
+
+const normalizarPatente = (p) =>
+  String(p ?? "").toUpperCase().replace(/[\s-]/g, "");
+
 export const createVehiculo = async (req, res) => {
+  const { descripcion, tara_kg, tipo_vehiculo_id } = req.body;
+  const patente = normalizarPatente(req.body.patente);
+
+  if (!patente) {
+    return res.status(400).json({ error: "La patente es obligatoria" });
+  }
+
   try {
-    const { patente, descripcion, tara_kg, tipo_vehiculo_id } = req.body;
+    // Chequeo previo: avisa antes de intentar insertar
+    const existente = await vehiculos.findOne({ where: { patente } });
+
+    if (existente) {
+      return res.status(409).json({
+        error: `La patente ${patente} ya está cargada`
+      });
+    }
 
     const vehiculo = await vehiculos.create({
       patente,
@@ -17,10 +35,14 @@ export const createVehiculo = async (req, res) => {
 
     res.status(201).json(vehiculo);
   } catch (err) {
+    // Respaldo: si dos usuarios cargan la misma a la vez, salta el índice único
     if (err.name === "SequelizeUniqueConstraintError") {
-      return res.status(400).json({ error: "La patente ya existe" });
+      return res.status(409).json({
+        error: `La patente ${patente} ya está cargada`
+      });
     }
 
+    console.error(err);
     res.status(500).json({ error: "Error al crear vehículo" });
   }
 };

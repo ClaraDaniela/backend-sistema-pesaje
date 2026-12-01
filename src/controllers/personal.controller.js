@@ -19,6 +19,12 @@ export const getPersonal = async (req, res) => {
 export const createPersonal = async (req, res) => {
   const { nombre, apellido, tipo } = req.body;
 
+  if (!nombre?.trim() || !apellido?.trim()) {
+    return res.status(400).json({
+      error: "Nombre y apellido son obligatorios"
+    });
+  }
+
   const nombreNormalizado = nombre.trim().toUpperCase();
   const apellidoNormalizado = apellido.trim().toUpperCase();
 
@@ -30,6 +36,17 @@ export const createPersonal = async (req, res) => {
     if (!tipoPersonal) {
       return res.status(400).json({
         error: "Tipo de personal inválido"
+      });
+    }
+
+    // Chequeo previo: permite avisar antes de intentar insertar
+    const existente = await personal.findOne({
+      where: { nombre: nombreNormalizado, apellido: apellidoNormalizado }
+    });
+
+    if (existente) {
+      return res.status(409).json({
+        error: `Ya existe una persona cargada como ${nombreNormalizado} ${apellidoNormalizado}`
       });
     }
 
@@ -47,6 +64,12 @@ export const createPersonal = async (req, res) => {
     });
 
   } catch (error) {
+    // Respaldo: si dos usuarios cargan lo mismo a la vez, salta el índice único
+    if (error.name === "SequelizeUniqueConstraintError") {
+      return res.status(409).json({
+        error: `Ya existe una persona cargada como ${nombreNormalizado} ${apellidoNormalizado}`
+      });
+    }
     res.status(500).json({ error: error.message });
   }
 };

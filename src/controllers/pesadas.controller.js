@@ -285,13 +285,23 @@ export const getPesadas = async (req, res) => {
       replacements.hasta = `${hasta} 23:59:59`;
     }
 
+    // --- Paginación ---
+    // Con ?limit=50&offset=0 devuelve esa página; sin limit sigue devolviendo hasta 200 como antes
+    const MAX_LIMIT = 200;
+    const hayPaginacion = req.query.limit !== undefined;
+
+    replacements.limit = hayPaginacion
+      ? Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), MAX_LIMIT)
+      : MAX_LIMIT;
+    replacements.offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+
     const query = `
         SELECT *
         FROM vw_pesadas_con_neto
         WHERE id NOT IN (SELECT id FROM pesadas WHERE eliminado = 1)
         ${where.length ? "AND " + where.join(" AND ") : ""}
-        ORDER BY fecha DESC
-        LIMIT 200
+        ORDER BY fecha DESC, id DESC
+        LIMIT :limit OFFSET :offset
       `;
 
     const rows = await sequelize.query(query, {
